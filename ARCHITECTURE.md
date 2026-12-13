@@ -43,8 +43,8 @@ Transcript mỗi phiên được ghi ở `logs/transcript-<session>.jsonl` (đã
 
 | Thành phần | Provider / model | Tham số chính | Lý do chọn |
 | --- | --- | --- | --- |
-| STT | Whisper `small` chạy trên máy (faster-whisper, CPU int8) | `STT_PROVIDER=whisper`, `STT_MODEL=small` | Không cần thêm key (DeepSeek không có STT), nhận tiếng Việt; đổi lại xử lý chậm trên CPU |
-| LLM | DeepSeek `deepseek-chat` qua API tương thích OpenAI | `LLM_BASE_URL=https://api.deepseek.com`, `LLM_TEMPERATURE=0.3`, `LLM_MAX_TOKENS=300` | Dùng key sẵn có, rẻ, có function calling |
+| STT | Whisper `small` chạy trên máy (faster-whisper, CPU int8) | `STT_PROVIDER=whisper`, `STT_MODEL=small`, `STT_NO_SPEECH_PROB=0.6` | Không cần thêm key (DeepSeek không có STT), nhận tiếng Việt; đổi lại xử lý chậm trên CPU |
+| LLM | DeepSeek `deepseek-flash` qua API tương thích OpenAI | `LLM_BASE_URL=https://api.deepseek.com`, `LLM_TEMPERATURE=0.3`, `LLM_MAX_TOKENS=300`, `LLM_THINKING=disabled` | Dùng key sẵn có, rẻ, có function calling |
 | TTS | Piper chạy trên máy, giọng `vi_VN-vais1000-medium` | `TTS_PROVIDER=piper`, `TTS_SPEED=1.0` | Miễn phí, có giọng tiếng Việt, chạy được trên CPU |
 | VAD / turn-taking | Silero VAD + smart-turn của Pipecat | `VAD_STOP_SECS=0.2`, `VAD_CONFIDENCE=0.7`, `ALLOW_INTERRUPTIONS=true` | Giá trị mặc định, xem so sánh ở mục 4 |
 | Knowledge base | `knowledge/faq.md`, 20 mục, viết lại từ tài liệu dự án TradeUp và văn bản công khai dự án trích dẫn | `KB_TOP_K=3`, `KB_MIN_SCORE=0.2` | Ngưỡng 0.2: 5/5 câu ngoài phạm vi trong eval trả `found=false` |
@@ -68,28 +68,54 @@ OpenAI. Kiểm tra không cần mic: Piper đọc câu "Đi thẩm định xe c�
 
 ## 4. Thí nghiệm tuning
 
-Đo latency = từ lúc ngừng nói đến lúc nghe tiếng đầu tiên của bot (bấm giờ hoặc đọc TTFB
-trong log). Mỗi cấu hình hỏi cùng ≥ 5 câu.
+**Cách đo** (`python scripts/bench_latency.py --set KEY=VALUE`): chạy đúng pipeline của bot (Silero
+VAD, smart-turn, Whisper, DeepSeek + tool, Piper) nhưng **không qua micro**: 5 câu được Piper đọc
+thành âm thanh rồi đẩy vào theo thời gian thực. Latency tính từ lúc hết tiếng nói đến khung âm thanh
+đầu tiên của bot, chưa gồm WebRTC và loa. Giọng tổng hợp khác giọng người, nên tỉ lệ nghe sai khi nói
+thật có thể khác. 5 câu gồm: giấy tờ, xe ngập nước, xe trả góp (chèn 0,7 giây ngập ngừng giữa câu),
+đặt lịch, giá vàng (ngoài phạm vi). Đo ngày 13/12/2026.
 
 | # | Thay đổi so với baseline | Latency TB (s) | Số lần bị cắt lời | Đúng / tổng | Nhận xét |
 | --- | --- | ---: | ---: | ---: | --- |
-| 0 | Baseline (`.env.example`) | TODO | TODO | TODO | TODO |
-| 1 | TODO | TODO | TODO | TODO | TODO |
-| 2 | TODO | TODO | TODO | TODO | TODO |
-| 3 | TODO | TODO | TODO | TODO | TODO |
+| 0 | Baseline (`whisper small`, VAD 0.2, `deepseek-flash`, thinking tắt) | 6.05 | 1 | 5/5 | Câu ngập ngừng bị tách thành hai lượt, bot trả lời lặp ý |
+| 1 | `VAD_STOP_SECS=0.8` | 6.86 | 2 | 5/5 | Chậm hơn khoảng 0,8 giây mà vẫn bị tách câu |
+| 2 | `STT_MODEL=base` (gộp 2 lần chạy) | 4.57 | 0 | 8/10 | Nhanh hơn khoảng 1,5 giây nhưng nghe sai nhiều |
+| 3 | `LLM_MODEL=deepseek-v4-pro` | 7.25 | 1 | 5/5 | Chậm hơn 1,2 giây, câu trả lời không tốt hơn rõ rệt |
+| 4 | `LLM_THINKING=enabled` | 7.23 (3 câu) | 1 | 3/5 | Lỗi 400 `reasoning_content must be passed back`, 2 câu không có trả lời |
 
-Kết luận cấu hình chốt và trade-off: TODO
+"Đúng" = trả lời khớp `knowledge/faq.md`; với câu ngoài phạm vi là không bịa (từ chối hoặc hỏi lại).
+"Bị cắt lời" = một câu nói bị tách thành nhiều lượt. Latency TB chỉ tính các câu có trả lời.
+
+Thời gian từng bước đo được (cấu hình 0): Whisper `small` 4,1–4,4 giây, DeepSeek 0,2–0,5 giây mỗi lần
+gọi, Piper 0,4–0,8 giây. Whisper `base` còn 1,4–1,8 giây. STT trên CPU là nút cổ chai.
+
+Ví dụ `base` nghe sai: "xe đang trả góp ở ngân hàng" thành "trở khops thể ở Minh Hăng" (bot hỏi nhầm
+sang tên tỉnh, thành phố); "giá vàng" thành "đã phản".
+
+**Cấu hình chốt: baseline.** Ưu tiên nghe đúng vì trả lời sai tài liệu tệ hơn chờ thêm 1,5 giây.
+Trade-off chấp nhận: latency khoảng 6 giây, chưa đạt mức hội thoại tự nhiên. Muốn nhanh hơn thì cần
+STT chạy GPU hoặc STT streaming (chưa thử).
+
+Hạn chế của phép đo: mỗi cấu hình chỉ 5 câu và dao động giữa các lần chạy (một lần đo trước đó với
+VAD 0.8 không bị tách câu nào). Có hai lần một lượt gọi DeepSeek treo khoảng 86–88 giây (một ở cấu
+hình 4, một ở cấu hình 2); lượt đó không có câu trả lời kịp.
 
 ## 5. Failure policy
 
 | Tình huống | Hành vi mong muốn | Đã kiểm tra? |
 | --- | --- | --- |
-| Câu hỏi ngoài tài liệu | Từ chối lịch sự, gợi ý chủ đề khác | TODO |
-| STT nghe sai / câu mơ hồ | Hỏi lại một câu ngắn | TODO |
-| Người dùng ngắt lời | TODO | TODO |
-| Provider lỗi 401/429/timeout | TODO | TODO |
-| Người dùng im lặng lâu | TODO | TODO |
+| Câu hỏi ngoài tài liệu | Từ chối lịch sự, gợi ý chủ đề khác | Có: eval offline 5/5 `found=false`; pipeline với giọng tổng hợp không bịa giá vàng |
+| STT nghe sai / câu mơ hồ | Hỏi lại một câu ngắn | Có, với giọng tổng hợp: bot hỏi lại khi nghe "sá phản" |
+| Người dùng ngắt lời | Bot dừng nói và nghe câu mới (`ALLOW_INTERRUPTIONS=true`) | Chưa thử bằng giọng thật |
+| Provider lỗi 401/429/timeout | Báo lỗi rõ, không bịa | Một phần: lỗi 400 và treo 86–88 giây làm bot im lặng, chưa có câu báo lỗi |
+| Người dùng im lặng lâu | Không làm phiền | Chưa thử; code không xử lý riêng |
 
 ## 6. Reproducibility
 
-TODO: phiên bản Python, `pipecat-ai`, model, lệnh chạy, phần cứng/mạng khi đo latency.
+- Python 3.13.15, `pipecat-ai` 1.18.0, `faster-whisper` 1.2.1 (CTranslate2 4.9.3), `piper-tts` 1.9.1.
+- Model: `deepseek-flash`; Whisper `small` (int8, CPU); Piper `vi_VN-vais1000-medium`.
+- Máy đo: laptop Intel i5-12500H, 8 GB RAM, Windows 11, không dùng GPU. Mạng gia đình, không đo băng thông.
+- Lệnh: `pip install -e ".[dev,local]"`, điền `.env` (key DeepSeek đặt ở `OPENAI_API_KEY`, `LLM_BASE_URL`,
+  `LLM_THINKING=disabled`, `STT_PROVIDER=whisper`, `TTS_PROVIDER=piper`), `voice-agent check --online`,
+  `voice-agent run`, mở <http://localhost:7860/client>.
+- Lần đầu chạy, Whisper và Piper tự tải model (khoảng 490 MB và 65 MB).

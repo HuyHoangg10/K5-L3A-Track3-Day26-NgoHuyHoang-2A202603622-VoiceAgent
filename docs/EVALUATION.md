@@ -10,8 +10,12 @@ Hỏi bằng **giọng nói** toàn bộ câu trong `eval/questions.json` (cấu
 Dán kết quả dòng cuối của `voice-agent eval`:
 
 ```text
-TODO
+Retrieval accuracy: 100% (25/25)
 ```
+
+Lần chạy đầu tiên của bộ 25 câu đạt 72% (18/25). Sau đó `knowledge/faq.md` được sửa heading theo các
+câu trượt (thêm từ khách hay nói như "bán giùm", "hotline", "bù thêm"). Vì vậy 100% là số trên bộ câu
+đã dùng để chỉnh, không phải trên bộ câu độc lập. Cả 5 câu ngoài phạm vi đều trả `found=false`.
 
 ## 2. Kết quả bằng giọng nói
 
