@@ -46,7 +46,7 @@ Transcript mỗi phiên được ghi ở `logs/transcript-<session>.jsonl` (đã
 | STT | Whisper `small` chạy trên máy (faster-whisper, CPU int8) | `STT_PROVIDER=whisper`, `STT_MODEL=small`, `STT_NO_SPEECH_PROB=0.6` | Không cần thêm key (DeepSeek không có STT), nhận tiếng Việt; đổi lại xử lý chậm trên CPU |
 | LLM | DeepSeek `deepseek-flash` qua API tương thích OpenAI | `LLM_BASE_URL=https://api.deepseek.com`, `LLM_TEMPERATURE=0.3`, `LLM_MAX_TOKENS=300`, `LLM_THINKING=disabled` | Dùng key sẵn có, rẻ, có function calling |
 | TTS | Piper chạy trên máy, giọng `vi_VN-vais1000-medium` | `TTS_PROVIDER=piper`, `TTS_SPEED=1.0` | Miễn phí, có giọng tiếng Việt, chạy được trên CPU |
-| VAD / turn-taking | Silero VAD + smart-turn của Pipecat | `VAD_STOP_SECS=0.2`, `VAD_CONFIDENCE=0.7`, `ALLOW_INTERRUPTIONS=true` | Giá trị mặc định, xem so sánh ở mục 4 |
+| VAD / turn-taking | Silero VAD + smart-turn của Pipecat | `VAD_STOP_SECS=0.2`, `VAD_CONFIDENCE=0.7`, `ALLOW_INTERRUPTIONS=true`, `USER_TURN_STOP_TIMEOUT=15` | Giá trị mặc định, xem so sánh ở mục 4 |
 | Knowledge base | `knowledge/faq.md`, 20 mục, viết lại từ tài liệu dự án TradeUp và văn bản công khai dự án trích dẫn | `KB_TOP_K=3`, `KB_MIN_SCORE=0.2` | Ngưỡng 0.2: 5/5 câu ngoài phạm vi trong eval trả `found=false` |
 
 STT và TTS chạy trên máy là hai provider thêm vào starter (`services.py`, `config.py`, test ở
@@ -83,6 +83,11 @@ thật có thể khác. 5 câu gồm: giấy tờ, xe ngập nước, xe trả g
 | 3 | `LLM_MODEL=deepseek-v4-pro` | 7.25 | 1 | 5/5 | Chậm hơn 1,2 giây, câu trả lời không tốt hơn rõ rệt |
 | 4 | `LLM_THINKING=enabled` | 7.23 (3 câu) | 1 | 3/5 | Lỗi 400 `reasoning_content must be passed back`, 2 câu không có trả lời |
 
+| 5 | `USER_TURN_STOP_TIMEOUT=15` (các dòng trên dùng 5) | 6.46 | 1 | 4/5 | Câu đầu bị treo lượt LLM, không có trả lời |
+
+Chạy đủ 25 câu với cấu hình 5: latency trung bình 6,28 giây, 0 câu bị tách lượt, 25/25 câu có trả lời
+(chi tiết ở `docs/EVALUATION.md`).
+
 "Đúng" = trả lời khớp `knowledge/faq.md`; với câu ngoài phạm vi là không bịa (từ chối hoặc hỏi lại).
 "Bị cắt lời" = một câu nói bị tách thành nhiều lượt. Latency TB chỉ tính các câu có trả lời.
 
@@ -92,13 +97,14 @@ gọi, Piper 0,4–0,8 giây. Whisper `base` còn 1,4–1,8 giây. STT trên CPU
 Ví dụ `base` nghe sai: "xe đang trả góp ở ngân hàng" thành "trở khops thể ở Minh Hăng" (bot hỏi nhầm
 sang tên tỉnh, thành phố); "giá vàng" thành "đã phản".
 
-**Cấu hình chốt: baseline.** Ưu tiên nghe đúng vì trả lời sai tài liệu tệ hơn chờ thêm 1,5 giây.
-Trade-off chấp nhận: latency khoảng 6 giây, chưa đạt mức hội thoại tự nhiên. Muốn nhanh hơn thì cần
-STT chạy GPU hoặc STT streaming (chưa thử).
+**Cấu hình chốt: baseline + `USER_TURN_STOP_TIMEOUT=15` (dòng 5).** Giữ Whisper `small` vì trả lời sai
+tài liệu tệ hơn chờ thêm 1,5 giây. Nâng hạn kết thúc lượt vì có các lần Whisper mất hơn 5 giây: pipeline
+đóng lượt khi chưa có chữ, chữ đến muộn tạo lượt thứ hai và lượt gọi LLM sau đó không trả lời. Trade-off:
+latency khoảng 6 giây, và nếu STT không ra chữ thì phải chờ tối đa 15 giây mới được hỏi lại.
 
-Hạn chế của phép đo: mỗi cấu hình chỉ 5 câu và dao động giữa các lần chạy (một lần đo trước đó với
-VAD 0.8 không bị tách câu nào). Có hai lần một lượt gọi DeepSeek treo khoảng 86–88 giây (một ở cấu
-hình 4, một ở cấu hình 2); lượt đó không có câu trả lời kịp.
+Hạn chế của phép đo: mỗi cấu hình 0–5 chỉ 5 câu và dao động giữa các lần chạy (một lần đo trước đó với
+VAD 0.8 không bị tách câu nào). Ngoài lỗi tách lượt đã sửa, thỉnh thoảng một lượt gọi LLM vẫn treo khoảng
+85 giây mà chưa rõ nguyên nhân.
 
 ## 5. Failure policy
 
@@ -107,7 +113,7 @@ hình 4, một ở cấu hình 2); lượt đó không có câu trả lời kị
 | Câu hỏi ngoài tài liệu | Từ chối lịch sự, gợi ý chủ đề khác | Có: eval offline 5/5 `found=false`; pipeline với giọng tổng hợp không bịa giá vàng |
 | STT nghe sai / câu mơ hồ | Hỏi lại một câu ngắn | Có, với giọng tổng hợp: bot hỏi lại khi nghe "sá phản" |
 | Người dùng ngắt lời | Bot dừng nói và nghe câu mới (`ALLOW_INTERRUPTIONS=true`) | Chưa thử bằng giọng thật |
-| Provider lỗi 401/429/timeout | Báo lỗi rõ, không bịa | Một phần: lỗi 400 và treo 86–88 giây làm bot im lặng, chưa có câu báo lỗi |
+| Provider lỗi 401/429/timeout | Báo lỗi rõ, không bịa | Một phần: lỗi 400 và lượt gọi treo khoảng 85 giây làm bot im lặng, chưa có câu báo lỗi |
 | Người dùng im lặng lâu | Không làm phiền | Chưa thử; code không xử lý riêng |
 
 ## 6. Reproducibility
@@ -116,6 +122,6 @@ hình 4, một ở cấu hình 2); lượt đó không có câu trả lời kị
 - Model: `deepseek-flash`; Whisper `small` (int8, CPU); Piper `vi_VN-vais1000-medium`.
 - Máy đo: laptop Intel i5-12500H, 8 GB RAM, Windows 11, không dùng GPU. Mạng gia đình, không đo băng thông.
 - Lệnh: `pip install -e ".[dev,local]"`, điền `.env` (key DeepSeek đặt ở `OPENAI_API_KEY`, `LLM_BASE_URL`,
-  `LLM_THINKING=disabled`, `STT_PROVIDER=whisper`, `TTS_PROVIDER=piper`), `voice-agent check --online`,
+  `LLM_THINKING=disabled`, `STT_PROVIDER=whisper`, `TTS_PROVIDER=piper`, `USER_TURN_STOP_TIMEOUT=15`), `voice-agent check --online`,
   `voice-agent run`, mở <http://localhost:7860/client>.
 - Lần đầu chạy, Whisper và Piper tự tải model (khoảng 490 MB và 65 MB).
