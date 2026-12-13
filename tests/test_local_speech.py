@@ -8,7 +8,7 @@ import types
 import pytest
 
 from voice_agent.config import ConfigError, load_config
-from voice_agent.services import build_stt, build_tts
+from voice_agent.services import build_llm, build_stt, build_tts
 
 
 def local_env(base_env, **extra):
@@ -81,3 +81,30 @@ def test_piper_factory_maps_speed_to_length_scale(base_env, fake_local_services)
     assert type(tts).__name__ == "PiperTTSService"
     assert tts.kwargs["settings"]["voice"] == "vi_VN-vais1000-medium"
     assert tts.kwargs["settings"]["length_scale"] == pytest.approx(0.8)
+
+
+@pytest.mark.parametrize("value", ["disabled", "enabled"])
+def test_llm_thinking_is_sent_as_extra_body(base_env, value):
+    llm = build_llm(load_config({**base_env, "LLM_THINKING": value}), "x")
+    assert llm._settings.extra == {"extra_body": {"thinking": {"type": value}}}
+
+
+def test_llm_thinking_empty_keeps_provider_default(base_env):
+    assert not build_llm(load_config(base_env), "x")._settings.extra
+
+
+def test_llm_thinking_rejects_unknown_value(base_env):
+    with pytest.raises(ConfigError, match="LLM_THINKING"):
+        load_config({**base_env, "LLM_THINKING": "maybe"}).validate()
+
+
+def test_whisper_no_speech_threshold_defaults_to_whispers_own(base_env, fake_local_services):
+    stt = build_stt(load_config(local_env(base_env)))
+    assert stt.kwargs["settings"]["no_speech_prob"] == pytest.approx(0.6)
+
+
+def test_whisper_no_speech_threshold_is_configurable_and_bounded(base_env, fake_local_services):
+    stt = build_stt(load_config(local_env(base_env, STT_NO_SPEECH_PROB="0.8")))
+    assert stt.kwargs["settings"]["no_speech_prob"] == pytest.approx(0.8)
+    with pytest.raises(ConfigError, match="STT_NO_SPEECH_PROB"):
+        load_config(local_env(base_env, STT_NO_SPEECH_PROB="2")).validate()

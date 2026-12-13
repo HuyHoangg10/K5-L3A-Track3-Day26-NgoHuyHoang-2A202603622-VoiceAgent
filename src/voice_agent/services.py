@@ -49,9 +49,21 @@ def build_stt(cfg: AgentConfig):
         return WhisperSTTService(
             device="cpu",
             compute_type="int8",
-            settings=WhisperSTTService.Settings(model=model, language=_language(cfg.language)),
+            settings=WhisperSTTService.Settings(
+                model=model,
+                language=_language(cfg.language),
+                # Mặc định 0.4 của Pipecat làm rơi mất câu ngắn tiếng Việt.
+                no_speech_prob=cfg.stt_no_speech_prob,
+            ),
         )
     raise ValueError(f"STT provider không hỗ trợ: {cfg.stt_provider}")
+
+
+def _thinking(cfg: AgentConfig) -> dict[str, Any]:
+    """Tham số riêng của endpoint (không thuộc chuẩn OpenAI) phải đi qua extra_body."""
+    if not cfg.llm_thinking:
+        return {}
+    return {"extra": {"extra_body": {"thinking": {"type": cfg.llm_thinking}}}}
 
 
 def build_llm(cfg: AgentConfig, system_instruction: str):
@@ -66,7 +78,7 @@ def build_llm(cfg: AgentConfig, system_instruction: str):
 
         return OpenAILLMService(
             **_drop_empty(api_key=cfg.api_key("openai"), base_url=cfg.llm_base_url),
-            settings=OpenAILLMService.Settings(**common),
+            settings=OpenAILLMService.Settings(**common, **_thinking(cfg)),
         )
     if cfg.llm_provider == "anthropic":
         from pipecat.services.anthropic.llm import AnthropicLLMService

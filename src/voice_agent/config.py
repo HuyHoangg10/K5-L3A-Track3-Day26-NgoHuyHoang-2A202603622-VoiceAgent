@@ -58,9 +58,11 @@ class AgentConfig:
     llm_base_url: str = ""
     llm_temperature: float = 0.3
     llm_max_tokens: int = 300
+    llm_thinking: str = ""  # "", "enabled", "disabled" (DeepSeek và model có chế độ suy nghĩ)
 
     stt_provider: str = "openai"
     stt_model: str = ""
+    stt_no_speech_prob: float = 0.6  # whisper: bỏ đoạn "không phải tiếng nói" >= ngưỡng
 
     tts_provider: str = "openai"
     tts_model: str = ""
@@ -95,6 +97,9 @@ class AgentConfig:
         _check_choice(errors, "TTS_PROVIDER", self.tts_provider, TTS_PROVIDERS)
         _check_range(errors, "LLM_TEMPERATURE", self.llm_temperature, 0.0, 2.0)
         _check_range(errors, "LLM_MAX_TOKENS", self.llm_max_tokens, 16, 4096)
+        if self.llm_thinking:
+            _check_choice(errors, "LLM_THINKING", self.llm_thinking, ("enabled", "disabled"))
+        _check_range(errors, "STT_NO_SPEECH_PROB", self.stt_no_speech_prob, 0.0, 1.0)
         _check_range(errors, "TTS_SPEED", self.tts_speed, 0.25, 1.5)
         _check_range(errors, "VAD_STOP_SECS", self.vad_stop_secs, 0.1, 3.0)
         _check_range(errors, "VAD_CONFIDENCE", self.vad_confidence, 0.0, 1.0)
@@ -169,8 +174,12 @@ def load_config(env: Mapping[str, str] | None = None) -> AgentConfig:
         llm_base_url=get("LLM_BASE_URL"),
         llm_temperature=_parse(errors, "LLM_TEMPERATURE", get("LLM_TEMPERATURE", "0.3"), float),
         llm_max_tokens=_parse(errors, "LLM_MAX_TOKENS", get("LLM_MAX_TOKENS", "300"), int),
+        llm_thinking=get("LLM_THINKING").lower(),
         stt_provider=get("STT_PROVIDER", "openai").lower() or "openai",
         stt_model=get("STT_MODEL"),
+        stt_no_speech_prob=_parse(
+            errors, "STT_NO_SPEECH_PROB", get("STT_NO_SPEECH_PROB", "0.6"), float
+        ),
         tts_provider=get("TTS_PROVIDER", "openai").lower() or "openai",
         tts_model=get("TTS_MODEL"),
         tts_voice=get("TTS_VOICE", "marin"),
