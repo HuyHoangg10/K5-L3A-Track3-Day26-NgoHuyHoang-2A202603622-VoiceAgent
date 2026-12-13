@@ -2,9 +2,9 @@
 
 ## Người nộp
 
-- Họ tên và MSSV (hoặc tên nhóm):
-- Lớp (L3A / L3B):
-- Domain đã chọn:
+- Họ tên và MSSV (hoặc tên nhóm): Ngô Huy Hoàng — 2A202603622 (làm cá nhân)
+- Lớp (L3A / L3B): L3A
+- Domain đã chọn: TradeUp — hỏi đáp dịch vụ đổi ô tô cũ lấy xe mới VinFast
 
 ## Video demo
 
@@ -17,6 +17,5 @@ Link video: <dán link Google Drive vào đây>
 
 | Công cụ | Dùng cho phần nào |
 | --- | --- |
-| | |
-
-Không dùng AI thì ghi "Không sử dụng".
+| Claude Code (Anthropic) | Đọc đề; viết `knowledge/faq.md` từ tài liệu dự án TradeUp; viết `eval/questions.json` và chỉnh cách viết FAQ để tăng retrieval; đặt persona trong `.env.example`; chạy lệnh kiểm tra; soạn tài liệu báo cáo |
+| Người nộp (không dùng AI) | Đặt API key, hỏi bằng giọng nói, quay video demo, nộp bài |
