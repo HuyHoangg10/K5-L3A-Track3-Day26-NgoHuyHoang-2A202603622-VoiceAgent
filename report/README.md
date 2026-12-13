@@ -17,5 +17,5 @@ Link video: <dán link Google Drive vào đây>
 
 | Công cụ | Dùng cho phần nào |
 | --- | --- |
-| Claude Code (Anthropic) | Đọc đề; viết `knowledge/faq.md` từ tài liệu dự án TradeUp; viết `eval/questions.json` và chỉnh cách viết FAQ để tăng retrieval; đặt persona trong `.env.example`; chạy lệnh kiểm tra; soạn tài liệu báo cáo |
+| Claude Code (Anthropic) | Đọc đề; viết `knowledge/faq.md` từ tài liệu dự án TradeUp; viết `eval/questions.json` và chỉnh cách viết FAQ để tăng retrieval; đặt persona trong `.env.example`; chạy lệnh kiểm tra; thêm STT Whisper và TTS Piper chạy trên máy kèm test; soạn tài liệu báo cáo |
 | Người nộp (không dùng AI) | Đặt API key, hỏi bằng giọng nói, quay video demo, nộp bài |
