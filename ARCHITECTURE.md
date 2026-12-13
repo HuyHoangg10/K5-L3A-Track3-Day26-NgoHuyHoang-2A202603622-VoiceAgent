@@ -105,6 +105,8 @@ latency khoảng 6 giây, và nếu STT không ra chữ thì phải chờ tối 
 Hạn chế của phép đo: mỗi cấu hình 0–5 chỉ 5 câu và dao động giữa các lần chạy (một lần đo trước đó với
 VAD 0.8 không bị tách câu nào). Ngoài lỗi tách lượt đã sửa, thỉnh thoảng một lượt gọi LLM vẫn treo khoảng
 85 giây mà chưa rõ nguyên nhân.
+Ngày 14/12 trên mạng đang dùng, kết nối tới `api.deepseek.com` qua IPv6 bị reset 3/6 lần, qua IPv4 đạt 6/6;
+khi đó bot báo `Connection error` và không trả lời. Chưa kiểm chứng đây có phải nguyên nhân của lần treo hay không.
 
 ## 5. Failure policy
 
