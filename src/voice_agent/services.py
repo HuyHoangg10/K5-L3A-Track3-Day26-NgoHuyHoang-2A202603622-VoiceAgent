@@ -133,3 +133,17 @@ def build_vad(cfg: AgentConfig):
     return SileroVADAnalyzer(
         params=VADParams(confidence=cfg.vad_confidence, stop_secs=cfg.vad_stop_secs)
     )
+
+
+def build_user_params(cfg: AgentConfig):
+    """VAD và cách xử lý lượt nói của người dùng."""
+    from pipecat.processors.aggregators.llm_response_universal import LLMUserAggregatorParams
+    from pipecat.turns.user_mute.always_user_mute_strategy import AlwaysUserMuteStrategy
+
+    return LLMUserAggregatorParams(
+        vad_analyzer=build_vad(cfg),
+        # STT phải ra chữ trước hạn này, nếu không lượt bị đóng khi còn rỗng.
+        user_turn_stop_timeout=cfg.user_turn_stop_timeout,
+        # Không cho chen ngang: tắt mic phía agent trong lúc bot đang nói.
+        user_mute_strategies=[] if cfg.allow_interruptions else [AlwaysUserMuteStrategy()],
+    )

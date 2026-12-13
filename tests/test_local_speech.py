@@ -8,7 +8,7 @@ import types
 import pytest
 
 from voice_agent.config import ConfigError, load_config
-from voice_agent.services import build_llm, build_stt, build_tts
+from voice_agent.services import build_llm, build_stt, build_tts, build_user_params
 
 
 def local_env(base_env, **extra):
@@ -108,3 +108,12 @@ def test_whisper_no_speech_threshold_is_configurable_and_bounded(base_env, fake_
     assert stt.kwargs["settings"]["no_speech_prob"] == pytest.approx(0.8)
     with pytest.raises(ConfigError, match="STT_NO_SPEECH_PROB"):
         load_config(local_env(base_env, STT_NO_SPEECH_PROB="2")).validate()
+
+
+def test_user_turn_stop_timeout_reaches_the_aggregator(base_env):
+    """Whisper trên CPU có thể mất hơn 5 giây (mặc định Pipecat) mới ra chữ."""
+    assert build_user_params(load_config(base_env)).user_turn_stop_timeout == 5.0
+    params = build_user_params(load_config(local_env(base_env, USER_TURN_STOP_TIMEOUT="15")))
+    assert params.user_turn_stop_timeout == 15.0
+    with pytest.raises(ConfigError, match="USER_TURN_STOP_TIMEOUT"):
+        load_config(local_env(base_env, USER_TURN_STOP_TIMEOUT="0")).validate()

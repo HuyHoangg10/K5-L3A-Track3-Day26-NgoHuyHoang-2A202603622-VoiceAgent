@@ -19,20 +19,16 @@ from pipecat.frames.frames import LLMRunFrame, TTSSpeakFrame
 from pipecat.pipeline.pipeline import Pipeline
 from pipecat.pipeline.worker import PipelineParams, PipelineWorker
 from pipecat.processors.aggregators.llm_context import LLMContext
-from pipecat.processors.aggregators.llm_response_universal import (
-    LLMContextAggregatorPair,
-    LLMUserAggregatorParams,
-)
+from pipecat.processors.aggregators.llm_response_universal import LLMContextAggregatorPair
 from pipecat.runner.types import RunnerArguments
 from pipecat.runner.utils import create_transport
 from pipecat.transports.base_transport import BaseTransport, TransportParams
-from pipecat.turns.user_mute.always_user_mute_strategy import AlwaysUserMuteStrategy
 from pipecat.workers.runner import WorkerRunner
 
 from .config import AgentConfig, load_config
 from .knowledge import KnowledgeBase
 from .prompts import build_system_prompt
-from .services import build_llm, build_stt, build_tts, build_vad
+from .services import build_llm, build_stt, build_tts, build_user_params
 from .tools import SEARCH_KNOWLEDGE, knowledge_tool_schema, make_knowledge_handler
 from .transcript import TranscriptLogger
 
@@ -51,11 +47,7 @@ async def run_bot(transport: BaseTransport, runner_args: RunnerArguments, cfg: A
     context = LLMContext(tools=ToolsSchema(standard_tools=[knowledge_tool_schema()]))
     user_aggregator, assistant_aggregator = LLMContextAggregatorPair(
         context,
-        user_params=LLMUserAggregatorParams(
-            vad_analyzer=build_vad(cfg),
-            # Không cho chen ngang: tắt mic phía agent trong lúc bot đang nói.
-            user_mute_strategies=[] if cfg.allow_interruptions else [AlwaysUserMuteStrategy()],
-        ),
+        user_params=build_user_params(cfg),
     )
 
     pipeline = Pipeline(

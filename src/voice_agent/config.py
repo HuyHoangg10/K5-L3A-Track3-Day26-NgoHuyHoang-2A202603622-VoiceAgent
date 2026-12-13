@@ -73,6 +73,7 @@ class AgentConfig:
     vad_stop_secs: float = 0.2
     vad_confidence: float = 0.7
     allow_interruptions: bool = True
+    user_turn_stop_timeout: float = 5.0  # giây chờ tối đa trước khi ép kết thúc lượt nói
 
     api_keys: Mapping[str, str] = field(default_factory=dict, repr=False)
 
@@ -100,6 +101,7 @@ class AgentConfig:
         if self.llm_thinking:
             _check_choice(errors, "LLM_THINKING", self.llm_thinking, ("enabled", "disabled"))
         _check_range(errors, "STT_NO_SPEECH_PROB", self.stt_no_speech_prob, 0.0, 1.0)
+        _check_range(errors, "USER_TURN_STOP_TIMEOUT", self.user_turn_stop_timeout, 1.0, 60.0)
         _check_range(errors, "TTS_SPEED", self.tts_speed, 0.25, 1.5)
         _check_range(errors, "VAD_STOP_SECS", self.vad_stop_secs, 0.1, 3.0)
         _check_range(errors, "VAD_CONFIDENCE", self.vad_confidence, 0.0, 1.0)
@@ -188,6 +190,9 @@ def load_config(env: Mapping[str, str] | None = None) -> AgentConfig:
         vad_stop_secs=_parse(errors, "VAD_STOP_SECS", get("VAD_STOP_SECS", "0.2"), float),
         vad_confidence=_parse(errors, "VAD_CONFIDENCE", get("VAD_CONFIDENCE", "0.7"), float),
         allow_interruptions=_parse_bool(errors, "ALLOW_INTERRUPTIONS", get("ALLOW_INTERRUPTIONS")),
+        user_turn_stop_timeout=_parse(
+            errors, "USER_TURN_STOP_TIMEOUT", get("USER_TURN_STOP_TIMEOUT", "5.0"), float
+        ),
         api_keys={p: get(name) for p, name in API_KEY_ENV.items()},
     )
     if errors:

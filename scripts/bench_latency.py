@@ -6,6 +6,7 @@ Câu hỏi được Piper đọc thành âm thanh rồi đẩy vào pipeline the
 
     python scripts/bench_latency.py                      # cấu hình trong .env
     python scripts/bench_latency.py --set VAD_STOP_SECS=0.8
+    python scripts/bench_latency.py --questions eval/questions.json
 
 Dấu "|" trong câu hỏi là chỗ ngập ngừng 0.7 giây (để đếm số lần bị cắt lời).
 Kết quả ghi vào logs/ (git-ignore). Không lưu âm thanh.
@@ -29,17 +30,14 @@ from pipecat.metrics.metrics import ProcessingMetricsData, TTFBMetricsData
 from pipecat.pipeline.pipeline import Pipeline
 from pipecat.pipeline.worker import PipelineParams, PipelineWorker
 from pipecat.processors.aggregators.llm_context import LLMContext
-from pipecat.processors.aggregators.llm_response_universal import (
-    LLMContextAggregatorPair,
-    LLMUserAggregatorParams,
-)
+from pipecat.processors.aggregators.llm_response_universal import LLMContextAggregatorPair
 from pipecat.processors.frame_processor import FrameProcessor
 from pipecat.workers.runner import WorkerRunner
 
 from voice_agent.config import PROJECT_ROOT, load_config
 from voice_agent.knowledge import KnowledgeBase
 from voice_agent.prompts import build_system_prompt
-from voice_agent.services import build_llm, build_stt, build_tts, build_vad
+from voice_agent.services import build_llm, build_stt, build_tts, build_user_params
 from voice_agent.tools import SEARCH_KNOWLEDGE, knowledge_tool_schema, make_knowledge_handler
 
 RATE = 16000
@@ -91,7 +89,7 @@ def speak(voice, text: str) -> np.ndarray:
     return np.concatenate(parts).astype(np.int16)
 
 
-async def run(overrides: dict[str, str]) -> dict:
+async def run(overrides: dict[str, str], questions: list[str] = QUESTIONS) -> dict:
     env = {**dotenv_values(PROJECT_ROOT / ".env"), **overrides}
     cfg = load_config(env)
     cfg.validate()
@@ -101,9 +99,7 @@ async def run(overrides: dict[str, str]) -> dict:
     tts = build_tts(cfg)
     stt = build_stt(cfg)
     context = LLMContext(tools=ToolsSchema(standard_tools=[knowledge_tool_schema()]))
-    user_agg, bot_agg = LLMContextAggregatorPair(
-        context, user_params=LLMUserAggregatorParams(vad_analyzer=build_vad(cfg))
-    )
+    user_agg, bot_agg = LLMContextAggregatorPair(context, user_params=build_user_params(cfg))
     sink = Sink()
     worker = PipelineWorker(
         Pipeline([stt, user_agg, llm, tts, sink, bot_agg]),
@@ -141,7 +137,7 @@ async def run(overrides: dict[str, str]) -> dict:
 
     await quiet_until(lambda: False, 2)
     rows = []
-    for question in QUESTIONS:
+    for question in questions:
         audio = speak(tts._voice, question)
         n_heard, n_said, n_audio = len(heard), len(said), len(sink.audio_times)
         n_metrics = len(sink.metrics)
@@ -190,10 +186,16 @@ def main() -> None:
     sys.stdout.reconfigure(encoding="utf-8", errors="replace")
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--set", action="append", default=[], metavar="KEY=VALUE")
+    parser.add_argument("--questions", help="file JSON như eval/questions.json")
     args = parser.parse_args()
+    questions = QUESTIONS
+    if args.questions:
+        with open(args.questions, encoding="utf-8") as fh:
+            questions = [item["question"] for item in json.load(fh)]
     logger.remove()
     logger.add(sys.stderr, level="ERROR")
-    result = asyncio.run(run(dict(item.split("=", 1) for item in args.set)))
+    overrides = dict(item.split("=", 1) for item in args.set)
+    result = asyncio.run(run(overrides, questions))
     path = PROJECT_ROOT / "logs" / f"bench-{int(time.time())}.json"
     path.write_text(json.dumps(result, ensure_ascii=False, indent=1), encoding="utf-8")
     summary = {k: v for k, v in result.items() if k != "rows"}
