@@ -42,6 +42,15 @@ def build_stt(cfg: AgentConfig):
                 **_drop_empty(model=model, language=_language(cfg.language))
             ),
         )
+    if cfg.stt_provider == "whisper":
+        from pipecat.services.whisper.stt import WhisperSTTService
+
+        # CPU + int8: chạy được trên mọi máy, không cần cài CUDA.
+        return WhisperSTTService(
+            device="cpu",
+            compute_type="int8",
+            settings=WhisperSTTService.Settings(model=model, language=_language(cfg.language)),
+        )
     raise ValueError(f"STT provider không hỗ trợ: {cfg.stt_provider}")
 
 
@@ -94,6 +103,13 @@ def build_tts(cfg: AgentConfig):
             settings=CartesiaTTSService.Settings(
                 **_drop_empty(model=model, voice=cfg.tts_voice, language=_language(cfg.language))
             ),
+        )
+    if cfg.tts_provider == "piper":
+        from pipecat.services.piper.tts import PiperTTSService
+
+        # Piper chỉnh tốc độ bằng length_scale (nhỏ hơn = nói nhanh hơn).
+        return PiperTTSService(
+            settings=PiperTTSService.Settings(voice=cfg.tts_voice, length_scale=1 / cfg.tts_speed)
         )
     raise ValueError(f"TTS provider không hỗ trợ: {cfg.tts_provider}")
 
